@@ -608,6 +608,15 @@ body::after {
   .next-name { font-size: 44px; }
 }
 
+
+/* ميزان الحسنات العالمي */
+.mizan-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.mizan-cell { text-align: center; padding: 12px 6px; border-radius: 18px; border: 1px solid var(--hair); background: linear-gradient(180deg, rgba(232,201,138,.10), rgba(232,201,138,.03)); }
+.mizan-num { display: block; font-family: 'Amiri', serif; font-size: 24px; color: var(--gold-soft); direction: ltr; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.mizan-k { display: block; margin-top: 4px; font-size: 11px; color: var(--ink-faint); line-height: 1.5; }
+#mizanCard .note { font-size: 11px; color: var(--ink-faint); line-height: 1.85; margin: 10px 0 0; }
+.mizan-link { color: var(--gold); text-decoration: none; border-bottom: 1px solid var(--hair); }
+#gNote.stale { color: #e0b48a; }
 </style>
 </head>
 <body>
@@ -773,6 +782,15 @@ body::after {
         <button class="btn gold" id="coordSave" type="button">تطبيق</button>
       </div>
     </div>
+  </section>
+
+  <section class="card" id="mizanCard">
+    <h2 class="card-title"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 2.5l2.6 6.1 6.6.5-5 4.3 1.5 6.5L12 16.6 6.3 19.9l1.5-6.5-5-4.3 6.6-.5z" stroke="currentColor" stroke-width="1.2"/></svg> ميزان الحسنات</h2>
+    <div class="mizan-rows">
+      <div class="mizan-cell"><span class="mizan-num" id="gOpen">—</span><span class="mizan-k">مرة فُتح فيها هذا البرنامج</span></div>
+      <div class="mizan-cell"><span class="mizan-num" id="gCalc">—</span><span class="mizan-k">حساب زكاة في العالم</span></div>
+    </div>
+    <p class="note" id="gNote">عدّادٌ عالمي مشترك بين كل من يستخدم برامجه، يزيد مع كل فتحٍ واستخدامٍ حقيقي، ولا يعرف من أنت. يُحدَّث عند الاتصال بالإنترنت، وإن انقطع بقي آخر رقم معروف. <a class="mizan-link" href="https://ahmed-taha-dev.github.io/apps-hub/">بقية برامجه</a></p>
   </section>
 
   <footer class="footer">
@@ -1755,6 +1773,91 @@ body::after {
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+})();
+</script>
+
+<script>
+/* ===== العدّاد العالمي المشترك (ميزان الحسنات) ===== */
+var HASANAT = (function(){
+  "use strict";
+  var NS = "ahmed-taha-apps", MIRROR = "ahmed-taha-apps-";
+  var A = "https://abacus.jasoncameron.dev/";
+  var B = "https://countapi.mileshilliard.com/api/v1/";
+  var TIMEOUT = 8000;
+  function req(url){
+    return new Promise(function(resolve){
+      var settled = false;
+      var ctl = ("AbortController" in window) ? new AbortController() : null;
+      var timer = setTimeout(function(){ settled = true; if(ctl){ try{ ctl.abort(); }catch(e){} } resolve(null); }, TIMEOUT);
+      fetch(url, {cache:"no-store", mode:"cors", credentials:"omit", signal: ctl ? ctl.signal : undefined})
+        .then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(d){
+          if(settled) return; settled = true; clearTimeout(timer);
+          resolve(d && typeof d.value === "number" && isFinite(d.value) ? d.value : null);
+        })
+        .catch(function(){ if(settled) return; settled = true; clearTimeout(timer); resolve(null); });
+    });
+  }
+  function hit(key){
+    req(A + "hit/" + NS + "/" + key);
+    req(B + "hit/" + MIRROR + key);
+  }
+  function readOne(key){
+    return Promise.all([req(A + "get/" + NS + "/" + key), req(B + "get/" + MIRROR + key)]).then(function(v){
+      var best = null;
+      for(var i = 0; i < v.length; i++){ if(v[i] !== null && (best === null || v[i] > best)) best = v[i]; }
+      return best;
+    });
+  }
+  function readAll(keys){
+    var out = {};
+    return Promise.all(keys.map(function(k){
+      return readOne(k).then(function(v){ out[k] = v; });
+    })).then(function(){ return out; });
+  }
+  function cacheGet(){
+    try{ return JSON.parse(localStorage.getItem("hasanat.cache.v1") || "{}") || {}; }catch(e){ return {}; }
+  }
+  function cacheSet(map){
+    try{
+      var o = cacheGet();
+      for(var k in map){ if(typeof map[k] === "number" && isFinite(map[k])) o[k] = map[k]; }
+      localStorage.setItem("hasanat.cache.v1", JSON.stringify(o));
+    }catch(e){}
+  }
+  function openOnce(key){
+    try{
+      if(sessionStorage.getItem("hasanat.open." + key)) return;
+      sessionStorage.setItem("hasanat.open." + key, "1");
+    }catch(e){}
+    hit(key);
+  }
+  function fmt(n){
+    return (typeof n === "number" && isFinite(n)) ? Math.round(n).toLocaleString("en-US") : "—";
+  }
+  return {hit:hit, readOne:readOne, readAll:readAll, cacheGet:cacheGet, cacheSet:cacheSet, openOnce:openOnce, fmt:fmt};
+})();
+</script>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function render(){
+    HASANAT.readAll(["zakat_calc","salah_open"]).then(function(m){
+      var live = (typeof m.zakat_calc === "number") || (typeof m.salah_open === "number");
+      var c = HASANAT.cacheGet();
+      var calc = (typeof m.zakat_calc === "number") ? m.zakat_calc : c.zakat_calc;
+      var open = (typeof m.salah_open === "number") ? m.salah_open : c.salah_open;
+      HASANAT.cacheSet({zakat_calc:m.zakat_calc, salah_open:m.salah_open});
+      if($("gCalc")) $("gCalc").textContent = HASANAT.fmt(calc);
+      if($("gOpen")) $("gOpen").textContent = HASANAT.fmt(open);
+      if($("gNote")) $("gNote").classList.toggle("stale", !live);
+    });
+  }
+  HASANAT.openOnce("salah_open");
+  render();
+  setTimeout(render, 2600);
 })();
 </script>
 </body>

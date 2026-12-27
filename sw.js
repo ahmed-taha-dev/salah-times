@@ -1,5 +1,5 @@
 /* مواقيت الصلاة والقِبلة — عامل الخدمة (العمل دون اتصال) */
-const CACHE = 'salah-times-v1';
+const CACHE = 'salah-times-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
